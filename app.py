@@ -8,13 +8,17 @@ st.title('Prediksi Keinginan Pindah Kerja')
 st.caption('Prototipe akademik — bukan dasar keputusan perekrutan atau penilaian individu.')
 @st.cache_resource
 def load_model():
-    return joblib.load(Path(__file__).with_name('best_model.joblib'))
+    return joblib.load(Path(__file__).with_name('voting_model.joblib'))
 try:
     artifact=load_model()
 except FileNotFoundError:
-    st.error('Jalankan notebook eksperimen terlebih dahulu untuk menghasilkan best_model.joblib.')
+    st.error('Jalankan notebook eksperimen terlebih dahulu untuk menghasilkan voting_model.joblib.')
     st.stop()
-st.sidebar.header('Model terbaik')
+if artifact.get('name') != 'Voting / Tuning' or artifact.get('metrics', {}).get('skenario') != 'Tuning' or artifact.get('metrics', {}).get('model') != 'Voting':
+    st.error('Artifact tidak sesuai. Ekspor ulang model Voting / Tuning dari notebook.')
+    st.stop()
+st.sidebar.header('Model deployment')
+st.sidebar.caption('Voting Classifier — Preprocessing + Hyperparameter Tuning')
 st.sidebar.write(artifact['name'])
 for metric in ['accuracy','precision','recall','f1']:
     st.sidebar.metric(metric, f"{artifact['metrics'][metric]:.2%}")
@@ -36,6 +40,11 @@ if submitted:
         pred=int(model.predict(X)[0]); proba=model.predict_proba(X)[0]
         st.subheader('Hasil prediksi')
         st.info('Ingin pindah kerja' if pred==1 else 'Tidak ingin pindah kerja')
-        st.bar_chart(pd.Series(proba,index=['Tidak ingin','Ingin'],name='Probabilitas model'))
+        # Probabilitas berdasarkan urutan classes_, tanpa grafik berbasis PyArrow.
+        probabilities = dict(zip(model.classes_, proba))
+        for cls, label in [(0, 'Tidak ingin pindah kerja'), (1, 'Ingin pindah kerja')]:
+            probability = float(probabilities[cls])
+            st.metric(label, f'{probability:.2%}')
+            st.progress(probability)
         st.caption('Probabilitas model bukan kepastian dan belum tentu terkalibrasi.')
     except (ValueError,TypeError) as e: st.error(f'Input tidak dapat diproses: {e}')
